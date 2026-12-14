@@ -17,12 +17,18 @@ shows() {  # the picture side is up: the native player names an item, or the kio
 		curl -s -m 2 -o /dev/null http://127.0.0.1:9222/json
 	fi
 }
+gw_ok() {  # the gateway answers: a ping reply, or ARP for a router that ignores ping (as in eo1-netwatch)
+	gw=$(ip route | awk '/^default/ {print $3; exit}')
+	[ -n "$gw" ] || return 1
+	ping -c1 -W3 "$gw" >/dev/null 2>&1 && return 0
+	sleep 4
+	ip neigh show to "$gw" 2>/dev/null | grep -q REACHABLE
+}
 i=0
 while [ $i -lt 36 ]; do
 	# accepted only when the server answers AND the picture side is up
 	if [ -n "$HOST" ] && curl -s -m 4 -o /dev/null "http://$HOST/healthz" && shows; then ok=1; break; fi
-	gw=$(ip route | awk '/^default/ {print $3; exit}')
-	if [ -n "$gw" ] && ping -c1 -W2 "$gw" >/dev/null 2>&1 && [ $i -ge 24 ] && shows; then ok=1; break; fi
+	if [ $i -ge 24 ] && gw_ok && shows; then ok=1; break; fi
 	sleep 5; i=$((i + 1))
 done
 if [ "${ok:-0}" = 1 ]; then
